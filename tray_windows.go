@@ -71,7 +71,6 @@ func trayReady(a *App) {
 		}
 		a.setCardAlpha(pct)
 	}
-	testMode := systray.AddMenuItemCheckbox("Test mode (Apply only describes)", "Apply buttons say what they would change, and change nothing", cfg.TestMode)
 	autostart := systray.AddMenuItemCheckbox("Start with Windows", "", autostartEnabled())
 	systray.AddSeparator()
 	site := systray.AddMenuItem("Open the build site", "")
@@ -128,8 +127,6 @@ func trayReady(a *App) {
 			pickSize(125)
 		case <-sizes[150].ClickedCh:
 			pickSize(150)
-		case <-testMode.ClickedCh:
-			a.setTestMode(toggle(testMode))
 		case <-autostart.ClickedCh:
 			on := toggle(autostart)
 			if exe, err := os.Executable(); err == nil {

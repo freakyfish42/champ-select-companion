@@ -66,9 +66,8 @@ button.ap:disabled{opacity:.6;cursor:default}
 .ci{margin:8px 0 2px;padding:6px 9px;border:1px dashed rgba(200,170,110,.45);border-radius:10px}
 .ci h4{margin:0 0 4px;font:600 11.5px Inter,sans-serif;color:var(--gold)}
 .ci div{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 0}.ci img{width:22px;height:22px;border-radius:5px}.ci span{flex:1}.ci small{color:var(--mute)}
-.test{background:#4a3a12;color:#ffd68a;font-size:11.5px;padding:5px 12px;text-align:center}
 /* the in-game card: small, read at a glance, no buttons except while moving */
-body.ig .top,body.ig .foot,body.ig .test{display:none}
+body.ig .top,body.ig .foot{display:none}
 body.ig{background:rgba(10,17,28,var(--ca,1));border-color:rgba(200,170,110,.35);border-radius:8px}
 body.ig .sq span{background:rgba(19,32,52,var(--ca,1))}body.ig .sq span.r{background:rgba(42,24,32,var(--ca,1))}
 body.ig main{padding:6px 8px 6px;overflow:hidden;flex:none}
@@ -111,7 +110,6 @@ body.ig.moving{outline:2px dashed var(--gold);cursor:move}
 </head>
 <body>
 <div class="top" id="top"><img id="cimg" alt="" hidden><div class="t"><b id="cname">Champ select</b><small id="csub">Waiting for champ select</small></div><button class="x" id="close" title="Hide for this champ select">×</button></div>
-<div class="test" id="test" hidden>Test mode: Apply only shows what it would change</div>
 <main id="main"><div class="empty">Waiting for champ select…</div></main>
 <div class="foot"><span id="ver">EUW · Emerald+</span><a id="full">Full build ↗</a></div>
 <script nonce="__NONCE__">
@@ -146,7 +144,6 @@ function head(v){
   else if(v.name)sub=[v.queue||'',RN[v.role]||'',v.locked?'Locked in':'Hovering'].filter(Boolean).join(' · ');
   else sub=v.queue||'Champ select';
   $('csub').textContent=sub;
-  $('test').hidden=!v.test;
   $('ver').textContent='EUW · Emerald+';$('ver').title='App '+(v.version||'');
 }
 
@@ -325,12 +322,12 @@ document.addEventListener('click',async e=>{
     let r;try{r=await applyRunes(V.key,i,rep)}catch(err){r={ok:false,msg:String(err)}}
     if(r.replace&&r.replace.length)notes['r'+i]=`<div class="msg">${esc(r.msg)}</div><div class="rep">${r.replace.map(p=>`<button data-replace="${p.id}" data-idx="${i}">Replace “${esc(p.name)}”</button>`).join('')}<button data-cancel="${i}">Cancel</button></div>`;
     else notes['r'+i]=`<div class="msg ${r.ok?'ok':'err'}">${esc(r.msg)}</div>`;
-    if(r.ok&&!V.test)setTimeout(()=>{delete notes['r'+i];render(V)},2500);
+    if(r.ok)setTimeout(()=>{delete notes['r'+i];render(V)},2500);
     render(V);return}
   if(sb){
     const i=+sb.dataset.spell;sb.disabled=true;
     let r;try{r=await applySpells(V.key,i)}catch(err){r={ok:false,msg:String(err)}}
-    notes['s'+i]=r.ok&&!V.test?'':`<div class="msg ${r.ok?'ok':'err'}">${esc(r.msg)}</div>`;
+    notes['s'+i]=r.ok?'':`<div class="msg ${r.ok?'ok':'err'}">${esc(r.msg)}</div>`;
     render(V);return}
 });
 window.ready&&ready();

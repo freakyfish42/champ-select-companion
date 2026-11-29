@@ -283,7 +283,6 @@ func (a *App) checkSetup() {
 		WebView2:   webviewloader.GetInstalledVersion,
 		Autostart:  autostartEnabled,
 		ShowPanel:  cfg.ShowPanel,
-		TestMode:   cfg.TestMode,
 		PanelError: panelErr,
 		CardOff:    cfg.HideCard,
 		WindowMode: gameWindowMode,

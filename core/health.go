@@ -41,7 +41,6 @@ type HealthDeps struct {
 	Autostart  func() bool
 	Now        func() time.Time
 	ShowPanel  bool               // the tray's "Show panel in champ select"
-	TestMode   bool               // the tray's "Test mode"
 	PanelError string             // set when the panel window failed to start in this run
 	CardOff    bool               // the tray's "Show build card in game" is off
 	WindowMode func() (int, bool) // League's [General] WindowMode from Config/game.cfg; ok false = unknown
@@ -108,16 +107,11 @@ func Health(d HealthDeps) []Check {
 			}
 			return mk("Panel", CheckOK, "WebView2 %s installed", v)
 		},
-		func() Check { // 5. the app's own settings: the usual reasons for "nothing shows" or "Apply does nothing"
-			switch {
-			case !d.ShowPanel && d.TestMode:
-				return mk("Settings", CheckWarn, "The panel is turned off and test mode is on: fix both in the tray menu")
-			case !d.ShowPanel:
+		func() Check { // 5. the app's own settings: the usual reason for "nothing shows"
+			if !d.ShowPanel {
 				return mk("Settings", CheckWarn, "The panel is turned off: tick “Show panel in champ select” in the tray menu")
-			case d.TestMode:
-				return mk("Settings", CheckWarn, "Test mode is on, so Apply changes nothing: untick it in the tray menu")
 			}
-			return mk("Settings", CheckOK, "Panel on, test mode off")
+			return mk("Settings", CheckOK, "Panel on")
 		},
 		func() Check { // 6. the in-game build card needs League in Borderless or Windowed
 			if d.CardOff {

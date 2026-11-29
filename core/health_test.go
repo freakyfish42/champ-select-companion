@@ -66,7 +66,7 @@ func TestHealthAllGood(t *testing.T) {
 	defer srv.Close()
 	cs := Health(deps(t, srv, site, clash, gh, "v1.0.0", true))
 	sum := Summary(cs)
-	for _, want := range []string{"✓  League client: Connected (port 51234, now: champ select)", "✓  Build site: Reachable · data updated 3 h ago", "✓  Clash helper: Reachable · 2 saved matches", "✓  Panel: WebView2 131.0.2903.70 installed", "✓  Settings: Panel on, test mode off", "✓  In-game card: On · League runs Borderless", "✓  Updates: You have the latest version (v1.0.0)", "✓  Start with Windows: On"} {
+	for _, want := range []string{"✓  League client: Connected (port 51234, now: champ select)", "✓  Build site: Reachable · data updated 3 h ago", "✓  Clash helper: Reachable · 2 saved matches", "✓  Panel: WebView2 131.0.2903.70 installed", "✓  Settings: Panel on", "✓  In-game card: On · League runs Borderless", "✓  Updates: You have the latest version (v1.0.0)", "✓  Start with Windows: On"} {
 		if !strings.Contains(sum, want) {
 			t.Errorf("missing %q in\n%s", want, sum)
 		}
@@ -133,11 +133,11 @@ func TestHealthSettingsAndPanel(t *testing.T) {
 	if s := Summary(Health(d)); !strings.Contains(s, "!  Settings: The panel is turned off: tick") {
 		t.Fatal(s)
 	}
-	d.ShowPanel, d.TestMode = true, true
-	if s := Summary(Health(d)); !strings.Contains(s, "!  Settings: Test mode is on, so Apply changes nothing") {
+	d.ShowPanel = true
+	if s := Summary(Health(d)); !strings.Contains(s, "✓  Settings: Panel on") {
 		t.Fatal(s)
 	}
-	d.TestMode, d.PanelError = false, "could not create the window"
+	d.PanelError = "could not create the window"
 	cs := Health(d)
 	if s := Summary(cs); !strings.Contains(s, "✗  Panel: Didn't start: could not create the window") || Worst(cs) != CheckFail {
 		t.Fatal(s)

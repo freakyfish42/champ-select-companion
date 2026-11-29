@@ -57,7 +57,6 @@ const panelW, panelH = 300, 700
 
 type Config struct {
 	ShowPanel bool  `json:"showPanel"`
-	TestMode  bool  `json:"testMode"`
 	OwnPages  []int `json:"ownPages,omitempty"` // rune pages this app wrote (one per League account), known by id
 	HideCard  bool  `json:"hideCard,omitempty"` // the tray's "Show build card in game" is off
 	CardDX    int32 `json:"cardDX,omitempty"`   // where the player moved the card: offset from the game's top-left
@@ -842,7 +841,6 @@ func (a *App) retry() {
 
 type view struct {
 	Version    string          `json:"version"`
-	Test       bool            `json:"test"`
 	TooLate    bool            `json:"tooLate"` // the game starts in a moment: Apply is locked
 	State      string          `json:"state"`
 	Msg        string          `json:"msg"`
@@ -899,7 +897,7 @@ func (a *App) view() view {
 			Build: a.build.Raw, Level: a.level, Next: next, Spend: spend, LineUp: a.liningUp, MarkerHint: !lined && !a.cfg.MarkerOff, Moving: a.moving, Hotkey: cardHotkey, Alpha: a.cfg.cardAlpha(), Size: a.cfg.cardSize(),
 			Jungle: a.jungleView(), EarlyGame: a.clockAt.IsZero() || a.clock+time.Since(a.clockAt).Seconds() < 300}
 	}
-	v := view{Key: a.key, Version: version, Test: a.cfg.TestMode, TooLate: a.timer.TooLate(a.timerAt, time.Now()), State: a.state, Msg: a.msg, Mode: a.mode, Queue: a.queue, Name: a.champ.Name, Alias: a.champ.Alias, Role: a.roleOf(), Locked: a.pick.Locked}
+	v := view{Key: a.key, Version: version, TooLate: a.timer.TooLate(a.timerAt, time.Now()), State: a.state, Msg: a.msg, Mode: a.mode, Queue: a.queue, Name: a.champ.Name, Alias: a.champ.Alias, Role: a.roleOf(), Locked: a.pick.Locked}
 	if a.state == "pick" || a.state == "waiting" || a.state == "unsupported" {
 		v.Name, v.Alias = "", ""
 	}
@@ -1038,7 +1036,7 @@ const tooLate = "Too late to change safely: the game starts in a moment."
 
 func (a *App) applyRunes(shown string, i, replaceID int) core.Result {
 	a.mu.Lock()
-	lcu, b, test, cur, own := a.lcu, a.build, a.cfg.TestMode, a.key, append([]int{}, a.cfg.OwnPages...)
+	lcu, b, cur, own := a.lcu, a.build, a.key, append([]int{}, a.cfg.OwnPages...)
 	late := a.timer.TooLate(a.timerAt, time.Now())
 	key, name := a.prefKey(), core.PageName(a.champ.Name, a.roleOf())
 	a.mu.Unlock()
@@ -1051,12 +1049,12 @@ func (a *App) applyRunes(shown string, i, replaceID int) core.Result {
 	if b == nil || shown != cur || i < 0 || i >= len(b.Runes) {
 		return core.Result{Msg: stale}
 	}
-	r := lcu.ApplyRunes(b.Runes[i], name, own, replaceID, test)
+	r := lcu.ApplyRunes(b.Runes[i], name, own, replaceID, false)
 	log.Printf("runes %s #%d: ok=%v %s", key, i, r.OK, r.Msg)
-	if !test && r.PageID != 0 { // also when the check afterwards failed: the page the app wrote is still its own
+	if r.PageID != 0 { // also when the check afterwards failed: the page the app wrote is still its own
 		a.rememberPage(r.PageID)
 	}
-	if r.OK && !test {
+	if r.OK {
 		ks, sub := b.Runes[i].Keystone(), b.Runes[i].Secondary.ID
 		a.prefs.Set(key, func(p *core.Pref) { p.Keystone, p.Sub = ks, sub })
 		a.mu.Lock()
@@ -1085,7 +1083,7 @@ func (a *App) rememberPage(id int) {
 
 func (a *App) applySpells(shown string, i int) core.Result {
 	a.mu.Lock()
-	lcu, b, test, pick, cur := a.lcu, a.build, a.cfg.TestMode, a.pick, a.key
+	lcu, b, pick, cur := a.lcu, a.build, a.pick, a.key
 	key := a.prefKey()
 	late := a.timer.TooLate(a.timerAt, time.Now())
 	a.mu.Unlock()
@@ -1105,9 +1103,9 @@ func (a *App) applySpells(shown string, i int) core.Result {
 			names[pair[k]] = sp.Name
 		}
 	}
-	r := lcu.ApplySpells(pair, names, pick.Spell1, pick.Spell2, test)
+	r := lcu.ApplySpells(pair, names, pick.Spell1, pick.Spell2, false)
 	log.Printf("spells %s %v: ok=%v %s", key, pair, r.OK, r.Msg)
-	if r.OK && !test {
+	if r.OK {
 		a.prefs.Set(key, func(p *core.Pref) { p.Spells = append([]int{}, pair...) })
 		a.mu.Lock()
 		ap := a.applied[key]
@@ -1341,14 +1339,6 @@ func (a *App) setShowPanel(on bool) {
 	if on && in {
 		a.uiOnce.Do(func() { a.uiWanted <- struct{}{} })
 	}
-}
-
-func (a *App) setTestMode(on bool) {
-	a.mu.Lock()
-	a.cfg.TestMode = on
-	a.mu.Unlock()
-	a.saveConfig()
-	a.forcePush()
 }
 
 // ---- small helpers ----
