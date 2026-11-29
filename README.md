@@ -32,7 +32,7 @@ Download `champ-select-companion.exe` from the latest release and run it. Window
 isn't code-signed: click **More info → Run anyway**. It copies itself to `%LOCALAPPDATA%\champ-select-companion` and
 starts from there; you can delete the download.
 
-Tray menu: show the panel again, turn the panel off, **test mode** (Apply only says what it would change), start with
+Tray menu: show the panel again, turn the panel off, start with
 Windows, open the build site, **check setup**, open the log folder, check for updates, quit.
 
 **Check setup** tests, read-only: the League client (found and connected), the build site (reachable, how old the data
