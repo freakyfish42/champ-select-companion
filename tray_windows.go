@@ -37,6 +37,7 @@ func trayReady(a *App) {
 	moveCard := systray.AddMenuItem("Move the in-game card", "While a game runs: drag the card where you want it, then click Done")
 	markerOn := systray.AddMenuItemCheckbox("Skill marker on the ability bar", "A pulsing frame on your Q/W/E/R icon when it's time to level it (from the build's skill order)", !cfg.MarkerOff)
 	objOn := systray.AddMenuItemCheckbox("Objective countdown", "A countdown at the top of the game from a minute before Scuttle Crab, Dragon, Void Grubs, Rift Herald and Baron first spawn", !cfg.ObjectivesOff)
+	buyOn := systray.AddMenuItemCheckbox("Next buy on the card", "The card lights up the next item in your build when you can afford it (or the best part of it), with a short banner at the top", !cfg.BuyOff)
 	lineUp := systray.AddMenuItem("Line up the skill marker", "Only if the marker sits wrong (it places itself from League's HUD Scale): in a game, drag the blue box onto Q and the red box onto R, then click here again")
 	a.mu.Lock()
 	a.onLiningEnd = func() { lineUp.SetTitle("Line up the skill marker") }
@@ -101,6 +102,8 @@ func trayReady(a *App) {
 			go a.setMoving(true)
 		case <-markerOn.ClickedCh:
 			a.setMarkerOff(!toggle(markerOn))
+		case <-buyOn.ClickedCh:
+			a.setBuyOff(!toggle(buyOn))
 		case <-objOn.ClickedCh:
 			a.setObjectivesOff(!toggle(objOn))
 		case <-lineUp.ClickedCh:

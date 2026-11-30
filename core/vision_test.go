@@ -420,8 +420,20 @@ func TestVisionInGameCardIsReferenceOnly(t *testing.T) {
 	live, _ := os.ReadFile("livegame.go")
 	// your own player, and (owner's request 2026-11-27, for the objective countdown) the game clock; never the
 	// event feed (kills, objectives taken) or other players
-	if n := strings.Count(string(live), "/liveclientdata/"); n != 2 || !strings.Contains(string(live), `"/liveclientdata/activeplayer"`) || !strings.Contains(string(live), `"/liveclientdata/gamestats"`) {
-		t.Errorf("the app may only ask the game for your own player and the game clock (found %d live-data paths)", n)
+	// and (owner's request 2026-11-30, for "you can afford it") your own items, asked for by your own Riot ID
+	if n := strings.Count(string(live), "/liveclientdata/"); n != 3 || !strings.Contains(string(live), `"/liveclientdata/activeplayer"`) ||
+		!strings.Contains(string(live), `"/liveclientdata/gamestats"`) || !strings.Contains(string(live), `"/liveclientdata/playeritems?riotId="`) {
+		t.Errorf("the app may only ask the game for your own player, your own items and the game clock (found %d live-data paths)", n)
+	}
+	for _, bad := range []string{"playerlist", "eventdata", "allgamedata", "playerscores"} {
+		if strings.Contains(string(live), bad) {
+			t.Errorf("livegame.go must not ask for %s (other players / the match's events)", bad)
+		}
+	}
+	// the items are only ever asked for with the Riot ID the game gave for *you* (activeplayer)
+	mw, _ := os.ReadFile("../main_windows.go")
+	if !strings.Contains(string(mw), "live.Items(p.RiotID)") || strings.Count(string(mw), "live.Items(") != 1 {
+		t.Error("your items may only be asked for with your own Riot ID from activeplayer")
 	}
 	// the countdown is the fixed first-spawn schedule only: nothing from the match decides it
 	obj, _ := os.ReadFile("objectives.go")

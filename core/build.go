@@ -55,7 +55,30 @@ type Build struct {
 	Skills   struct {
 		Order []string `json:"order"` // the point for each level, "Q" "W" "E" "R"
 	} `json:"skills"`
-	Raw json.RawMessage `json:"-"`
+	Version string          `json:"version"` // Data Dragon version (item list, icons)
+	Starter ItemGroup       `json:"starter"`
+	Core    ItemGroup       `json:"core"`
+	Boots   ItemGroup       `json:"boots"`
+	Raw     json.RawMessage `json:"-"`
+}
+
+// ItemGroup is one row of the build (start items, core items, boots).
+type ItemGroup struct {
+	Items []struct {
+		ID   json.Number `json:"id"`
+		Name string      `json:"name"`
+	} `json:"items"`
+}
+
+// IDs: the group's item ids, in order.
+func (g ItemGroup) IDs() []int {
+	var out []int
+	for _, it := range g.Items {
+		if n, err := it.ID.Int64(); err == nil {
+			out = append(out, int(n))
+		}
+	}
+	return out
 }
 
 // FetchBuild asks the site for a champion's build. role may be "" (the champion's most played role).

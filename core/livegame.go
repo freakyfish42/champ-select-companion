@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -14,8 +15,8 @@ import (
 // LiveURL is Riot's Live Client Data API: the running game serves it on the player's own PC.
 const LiveURL = "https://127.0.0.1:2999"
 
-// Live reads the running game. The app asks it for two things only: your own champion (level and skill points)
-// and the game clock, both on your own screen anyway. Nothing about other players, and it only reads.
+// Live reads the running game. The app asks it for three things only: your own champion (level, skill points,
+// gold), your own items, and the game clock, all on your own screen anyway. Nothing about other players, and it only reads.
 type Live struct {
 	base string
 	http *http.Client
@@ -35,7 +36,9 @@ func NewLiveURL(base string, hc *http.Client) *Live {
 // (both on your own screen anyway).
 type Player struct {
 	Level  int
-	Skills [4]int // Q, W, E, R
+	Skills [4]int  // Q, W, E, R
+	Gold   float64 // your current gold
+	RiotID string  // your own Riot ID ("Name#TAG"), to ask for your own items only
 }
 
 // Player reads your own champion. An error means the game isn't loaded yet (loading screen).
@@ -52,7 +55,9 @@ func (l *Live) Player() (Player, error) {
 		AbilityLevel int `json:"abilityLevel"`
 	}
 	var p struct {
-		Level     int `json:"level"`
+		Gold      float64 `json:"currentGold"`
+		RiotID    string  `json:"riotId"`
+		Level     int     `json:"level"`
 		Abilities struct {
 			Q, W, E, R ab
 		} `json:"abilities"`
@@ -63,7 +68,7 @@ func (l *Live) Player() (Player, error) {
 	if p.Level < 1 || p.Level > 18 {
 		return Player{}, errNotLoaded
 	}
-	out := Player{Level: p.Level, Skills: [4]int{p.Abilities.Q.AbilityLevel, p.Abilities.W.AbilityLevel, p.Abilities.E.AbilityLevel, p.Abilities.R.AbilityLevel}}
+	out := Player{Level: p.Level, Gold: p.Gold, RiotID: p.RiotID, Skills: [4]int{p.Abilities.Q.AbilityLevel, p.Abilities.W.AbilityLevel, p.Abilities.E.AbilityLevel, p.Abilities.R.AbilityLevel}}
 	for i, n := range out.Skills {
 		if n < 0 || n > 6 {
 			out.Skills[i] = 0
@@ -92,6 +97,33 @@ func (l *Live) GameTime() (float64, error) {
 		return 0, errNotLoaded
 	}
 	return g.GameTime, nil
+}
+
+// Items is your own inventory (item ids), asked for by your own Riot ID: never anyone else's.
+func (l *Live) Items(riotID string) ([]int, error) {
+	if riotID == "" {
+		return nil, errNotLoaded
+	}
+	resp, err := l.http.Get(l.base + "/liveclientdata/playeritems?riotId=" + url.QueryEscape(riotID))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, &HTTPError{Status: resp.StatusCode}
+	}
+	var items []struct {
+		ID    int `json:"itemID"`
+		Count int `json:"count"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&items); err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, it := range items {
+		out = append(out, it.ID)
+	}
+	return out, nil
 }
 
 // Level is your champion's level (1 to 18).

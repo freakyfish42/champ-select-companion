@@ -35,6 +35,7 @@ const (
 	cdText         = 0x0078C8F0 // warm gold
 	cdTextSoon     = 0x00808CFF // soft red for the last 10 seconds
 	cdTextUp       = 0x0090E6A0 // green once it's up
+	cdTextBuy      = 0x0050D7FF // bright gold: something in your build is affordable
 	objectiveTopAt = 0.035      // the box's top, down from the game's top, in game heights
 )
 
@@ -108,10 +109,14 @@ func (o *objectiveBox) setFont(px int32) {
 	o.font, o.fontH = f, px
 }
 
-// objectiveRect: centred at the top of the game, sized by its height like League's own HUD.
-func objectiveRect(game rect) rect {
+// objectiveRect: centred at the top of the game, sized by its height like League's own HUD, and wide enough for
+// the text (item names can be long).
+func objectiveRect(game rect, chars int) rect {
 	h := float64(game.Bottom - game.Top)
 	bw, bh := math.Round(h*0.36), math.Round(h*0.055)
+	if need := math.Round(float64(chars)*0.56*0.58*bh + bh); need > bw {
+		bw = math.Min(need, float64(game.Right-game.Left)*0.9)
+	}
 	mid := float64(game.Left+game.Right) / 2
 	l := int32(math.Round(mid - bw/2))
 	t := game.Top + int32(math.Round(h*objectiveTopAt))
@@ -136,6 +141,11 @@ func (a *App) objectiveLoop() {
 		a.mu.Lock()
 		clockOn := a.inGame && a.cardReady() // the card uses the clock too (first clear until 5:00)
 		on := clockOn && !a.cardHidden && !a.cfg.ObjectivesOff && a.queue != "Swiftplay"
+		// "you can afford it": a few seconds' banner in the same box when nothing is counting down (see checkBuy)
+		buyText := ""
+		if clockOn && !a.cardHidden && !a.cfg.BuyOff && time.Now().Before(a.buyBannerUntil) {
+			buyText = a.buyBanner
+		}
 		live := a.live
 		panel := a.hwnd
 		a.mu.Unlock()
@@ -153,7 +163,8 @@ func (a *App) objectiveLoop() {
 		}
 		g, fg := gameWindow(), foreground()
 		gr, ok := clientRect(g)
-		up := on && !clockAt.IsZero() && time.Since(clockAt) < 5*time.Second && g != 0 && ok && !isIconic(g) && isVisible(g) && (fg == g || fg == panel)
+		front := g != 0 && ok && !isIconic(g) && isVisible(g) && (fg == g || fg == panel)
+		up := on && !clockAt.IsZero() && time.Since(clockAt) < 5*time.Second && front
 		text := ""
 		var o core.Objective
 		var left float64
@@ -163,6 +174,10 @@ func (a *App) objectiveLoop() {
 			if o, left, show = core.Countdown(now); show {
 				text = core.CountdownText(o, left)
 			}
+		}
+		buying := false
+		if text == "" && buyText != "" && front {
+			text, buying = buyText, true // objectives win: the countdown is shown first
 		}
 		if text == "" {
 			if isVisible(win) {
@@ -177,7 +192,7 @@ func (a *App) objectiveLoop() {
 			time.Sleep(200 * time.Millisecond)
 			continue
 		}
-		r := objectiveRect(gr)
+		r := objectiveRect(gr, len([]rune(text)))
 		if r != shaped {
 			objective.setFont(int32(float64(r.Bottom-r.Top) * 0.58))
 			round := uintptr(max32(8, (r.Bottom-r.Top)/3))
@@ -188,6 +203,9 @@ func (a *App) objectiveLoop() {
 		colour := uint32(cdText)
 		alpha := 215.0
 		switch {
+		case buying:
+			colour = cdTextBuy
+			alpha = 190 + 65*(0.5+0.5*math.Sin(2*math.Pi*time.Since(clockAt).Seconds()/1.2))
 		case left <= 0:
 			colour = cdTextUp
 		case left <= 10: // the last ten seconds pulse
@@ -214,4 +232,12 @@ func (a *App) setObjectivesOff(off bool) {
 	a.cfg.ObjectivesOff = off
 	a.mu.Unlock()
 	a.saveConfig()
+}
+
+func (a *App) setBuyOff(off bool) {
+	a.mu.Lock()
+	a.cfg.BuyOff = off
+	a.mu.Unlock()
+	a.saveConfig()
+	a.forcePush()
 }

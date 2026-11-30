@@ -69,6 +69,8 @@ type Config struct {
 	MarkerOff bool            `json:"markerOff,omitempty"` // the tray's "Skill marker on the ability bar" is off
 	// the tray's "Objective countdown" is off
 	ObjectivesOff bool `json:"objectivesOff,omitempty"`
+	// the tray's "Next buy on the card" is off
+	BuyOff bool `json:"buyOff,omitempty"`
 }
 
 // cardAlpha: the card's opacity setting (default 60 %).
@@ -94,64 +96,71 @@ type App struct {
 	prefs *core.Prefs
 	web   *http.Client
 
-	mu          sync.Mutex
-	cfg         Config
-	lcu         *core.Client
-	champs      map[int]core.Champion
-	banned      []int // champions banned so far in this champ select
-	inSelect    bool
-	phase       string
-	mode        string
-	inGame      bool                // a game is loading or running
-	level       int                 // your champion's level in that game, from Riot's Live Client Data API (0 = not loaded yet)
-	skills      [4]int              // your points in Q W E R, from the same place
-	cardHidden  bool                // hidden with the hotkey, for this game
-	moving      bool                // the player is moving the card (it takes clicks while moving)
-	liningUp    bool                // the player is lining up the skill marker over the ability bar
-	onLiningEnd func()              // set by the tray: lining up ended by itself (the game ended)
-	live        *core.Live          // Riot's Live Client Data API (your own player and the game clock)
-	jgCache     map[string]*jgEntry // first clears per champion (yours, and the enemy jungler's in champ select)
-	needJg      []string            // set by view(): champions whose first clears to (re)load
-	clock       float64             // the game clock at clockAt (objective countdown), 0 before the first read
-	clockAt     time.Time
-	hud         float64 // League's HUD Scale (0-1) from game.cfg, read every few seconds in game
-	hudOK       bool
-	cardH       int32         // the card's height as the page measured it (CSS px)
-	cardDPR     float64       // the page's own pixel scale (window.devicePixelRatio): sizes and pointer use this
-	gate        core.CardGate // does this game get the card? Only one entered straight from your own champ select
-	cardArmed   bool
-	timer       core.Timer // champ select's clock, read at timerAt
-	timerAt     time.Time
-	queue       string // the queue the client says this champ select is for, e.g. "Ranked Solo/Duo"
-	clash       bool
-	enemies     []core.EnemyPick     // champions the other team has shown
-	posOf       map[string]string    // Clash: the opponents' registered positions, by puuid
-	gen         int                  // counts champ selects, so late answers from an earlier one are dropped
-	needCnt     string               // set by view(): a lane opponent's build to fetch for counter-pick ideas
-	needCnts    []string             // set by view(): the enemy picks' builds (their matchups give the counters on hover)
-	cntNext     map[string]time.Time // when a counter-pick fetch may be tried (again)
-	tier        *core.TierList
-	tierAt      time.Time
-	cl          clashState
-	pick        core.Pick
-	champ       core.Champion
-	key         string
-	build       *core.Build
-	state       string // waiting, pick, loading, build, unsupported, error
-	msg         string
-	seq         int
-	cache       map[string]cached
-	applied     map[string]core.Pref
-	hidden      bool // closed by the player for this champ select
-	dragged     bool // moved by the player for this champ select
-	lastSent    string
-	status      string
-	panelErr    string // why the panel window didn't start, for Check setup
-	onStatus    func(string)
-	w           webview.WebView
-	hwnd        uintptr
-	uiWanted    chan struct{}
-	uiOnce      sync.Once
+	mu                      sync.Mutex
+	cfg                     Config
+	lcu                     *core.Client
+	champs                  map[int]core.Champion
+	banned                  []int // champions banned so far in this champ select
+	inSelect                bool
+	phase                   string
+	mode                    string
+	inGame                  bool                   // a game is loading or running
+	level                   int                    // your champion's level in that game, from Riot's Live Client Data API (0 = not loaded yet)
+	skills                  [4]int                 // your points in Q W E R, from the same place
+	cardHidden              bool                   // hidden with the hotkey, for this game
+	moving                  bool                   // the player is moving the card (it takes clicks while moving)
+	liningUp                bool                   // the player is lining up the skill marker over the ability bar
+	onLiningEnd             func()                 // set by the tray: lining up ended by itself (the game ended)
+	live                    *core.Live             // Riot's Live Client Data API (your own player and the game clock)
+	gold                    float64                // your gold, from the Live Client Data API
+	owned                   []int                  // your items, from the same (asked for by your own Riot ID)
+	items                   map[string]core.ItemDB // Data Dragon item lists per game version
+	itemsTry                string                 // the version an item list is being loaded for
+	buyKey                  string                 // the last next-buy state (to notice when something becomes affordable)
+	buyBanner, buyBannerFor string                 // the top banner's text, and what it was last shown for
+	buyBannerUntil          time.Time
+	jgCache                 map[string]*jgEntry // first clears per champion (yours, and the enemy jungler's in champ select)
+	needJg                  []string            // set by view(): champions whose first clears to (re)load
+	clock                   float64             // the game clock at clockAt (objective countdown), 0 before the first read
+	clockAt                 time.Time
+	hud                     float64 // League's HUD Scale (0-1) from game.cfg, read every few seconds in game
+	hudOK                   bool
+	cardH                   int32         // the card's height as the page measured it (CSS px)
+	cardDPR                 float64       // the page's own pixel scale (window.devicePixelRatio): sizes and pointer use this
+	gate                    core.CardGate // does this game get the card? Only one entered straight from your own champ select
+	cardArmed               bool
+	timer                   core.Timer // champ select's clock, read at timerAt
+	timerAt                 time.Time
+	queue                   string // the queue the client says this champ select is for, e.g. "Ranked Solo/Duo"
+	clash                   bool
+	enemies                 []core.EnemyPick     // champions the other team has shown
+	posOf                   map[string]string    // Clash: the opponents' registered positions, by puuid
+	gen                     int                  // counts champ selects, so late answers from an earlier one are dropped
+	needCnt                 string               // set by view(): a lane opponent's build to fetch for counter-pick ideas
+	needCnts                []string             // set by view(): the enemy picks' builds (their matchups give the counters on hover)
+	cntNext                 map[string]time.Time // when a counter-pick fetch may be tried (again)
+	tier                    *core.TierList
+	tierAt                  time.Time
+	cl                      clashState
+	pick                    core.Pick
+	champ                   core.Champion
+	key                     string
+	build                   *core.Build
+	state                   string // waiting, pick, loading, build, unsupported, error
+	msg                     string
+	seq                     int
+	cache                   map[string]cached
+	applied                 map[string]core.Pref
+	hidden                  bool // closed by the player for this champ select
+	dragged                 bool // moved by the player for this champ select
+	lastSent                string
+	status                  string
+	panelErr                string // why the panel window didn't start, for Check setup
+	onStatus                func(string)
+	w                       webview.WebView
+	hwnd                    uintptr
+	uiWanted                chan struct{}
+	uiOnce                  sync.Once
 }
 
 // clashState: scouting from the League client (this round's opponent) and from the Clash helper's saved matches.
@@ -291,6 +300,7 @@ func (a *App) watch() {
 	a.live = live
 	a.mu.Unlock()
 	fails := 0
+	var itemsAt time.Time
 	for {
 		if lcu == nil {
 			c, err := findLeague()
@@ -328,6 +338,12 @@ func (a *App) watch() {
 			if a.enterGame() {
 				if p, err := live.Player(); err == nil {
 					a.setPlayer(p)
+					if time.Since(itemsAt) > 2*time.Second { // your own items, for "you can afford it"
+						if its, err := live.Items(p.RiotID); err == nil {
+							a.setItems(its)
+						}
+						itemsAt = time.Now()
+					}
 				}
 				time.Sleep(time.Second)
 			} else {
@@ -376,7 +392,7 @@ func (a *App) enterSelect(g core.Game) {
 	a.mu.Lock()
 	a.gen++
 	a.inSelect, a.phase, a.mode, a.queue, a.clash, a.enemies, a.posOf = true, "ChampSelect", mode, g.Queue, plan.ClashClient, nil, nil
-	a.inGame, a.moving, a.level, a.skills = false, false, 0, [4]int{}
+	a.inGame, a.moving, a.level, a.skills, a.gold, a.owned, a.buyKey, a.buyBannerFor = false, false, 0, [4]int{}, 0, nil, "", ""
 	a.cl = clashState{}
 	a.timer, a.timerAt = core.Timer{}, time.Time{}
 	a.hidden, a.dragged = false, false
@@ -428,7 +444,7 @@ func (a *App) enterGame() bool {
 func (a *App) leaveGame() {
 	a.mu.Lock()
 	was := a.inGame
-	a.inGame, a.moving, a.level, a.skills = false, false, 0, [4]int{}
+	a.inGame, a.moving, a.level, a.skills, a.gold, a.owned, a.buyKey, a.buyBannerFor = false, false, 0, [4]int{}, 0, nil, "", ""
 	a.mu.Unlock()
 	a.endLiningUp()
 	if was {
@@ -440,11 +456,91 @@ func (a *App) leaveGame() {
 func (a *App) setPlayer(p core.Player) {
 	a.mu.Lock()
 	changed := p.Level != a.level || p.Skills != a.skills
-	a.level, a.skills = p.Level, p.Skills
+	a.level, a.skills, a.gold = p.Level, p.Skills, p.Gold
+	changed = a.checkBuy() || changed
 	a.mu.Unlock()
 	if changed {
 		go a.push()
 	}
+}
+
+func (a *App) setItems(items []int) {
+	a.mu.Lock()
+	a.owned = items
+	changed := a.checkBuy()
+	a.mu.Unlock()
+	if changed {
+		go a.push()
+	}
+}
+
+// buyNow: the next item in the card's build and whether you can afford it (core.NextBuy). Call with a.mu held.
+func (a *App) buyNow() (core.Buy, bool) {
+	if a.build == nil || !a.inGame {
+		return core.Buy{}, false
+	}
+	db := a.items[a.build.Version]
+	if db == nil {
+		if v := a.build.Version; v != "" && a.itemsTry != v {
+			a.itemsTry = v
+			go a.loadItems(v)
+		}
+		return core.Buy{}, false
+	}
+	t := 0.0
+	if !a.clockAt.IsZero() {
+		t = a.clock + time.Since(a.clockAt).Seconds()
+	}
+	order := core.BuyOrder(a.build.Starter.IDs(), a.build.Core.IDs(), a.build.Boots.IDs(), t)
+	return core.NextBuy(order, a.owned, a.gold, db)
+}
+
+// checkBuy notices when something becomes affordable and starts the top banner for 8 seconds; true when the card
+// should redraw. Call with a.mu held.
+func (a *App) checkBuy() bool {
+	b, ok := a.buyNow()
+	key := ""
+	if ok {
+		key = fmt.Sprintf("%d:%d:%v:%d", b.ID, b.Cost, b.Ready, b.PartID)
+	}
+	if key == a.buyKey {
+		return false
+	}
+	text := ""
+	switch {
+	case ok && b.Ready:
+		text = fmt.Sprintf("Buy %s · %dg", b.Name, b.Cost)
+	case ok && b.PartID != 0:
+		text = fmt.Sprintf("Buy %s · %dg", b.Part, b.PartC)
+	}
+	was := a.buyBannerFor
+	a.buyKey = key
+	if text != "" && text != was && !a.cfg.BuyOff {
+		a.buyBanner, a.buyBannerFor, a.buyBannerUntil = text, text, time.Now().Add(8*time.Second)
+	}
+	if text == "" {
+		a.buyBannerFor = ""
+	}
+	return true
+}
+
+func (a *App) loadItems(version string) {
+	db, err := core.FetchItems(a.web, version)
+	if err != nil {
+		log.Printf("item list %s: %v", version, err)
+		a.mu.Lock()
+		a.itemsTry = "" // try again later
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Lock()
+	if a.items == nil {
+		a.items = map[string]core.ItemDB{}
+	}
+	a.items[version] = db
+	a.checkBuy()
+	a.mu.Unlock()
+	a.push()
 }
 
 // toggleCard: the hotkey.
@@ -675,6 +771,17 @@ func (a *App) enemyJungleView(en []core.Champion, known []string) *jungleView {
 	return v
 }
 
+// buyView: the next buy for the card (nil when turned off or unknown). Call with a.mu held.
+func (a *App) buyView() *core.Buy {
+	if a.cfg.BuyOff {
+		return nil
+	}
+	if b, ok := a.buyNow(); ok {
+		return &b
+	}
+	return nil
+}
+
 type enemyView struct {
 	ID       string         `json:"id"`
 	Name     string         `json:"name"`
@@ -871,6 +978,7 @@ type view struct {
 	Alpha      int             `json:"alpha,omitempty"`       // in game: the card's opacity in percent
 	Size       int             `json:"size,omitempty"`        // in game: the card's size in percent
 	Jungle     *jungleView     `json:"jungle,omitempty"`      // junglers: common first clears for your side
+	Buy        *core.Buy       `json:"buy,omitempty"`         // in game: the next item in the build, and whether you can afford it
 	EnemyJg    *jungleView     `json:"enemyJungle,omitempty"` // champ select only: the enemy jungler's usual first clear
 	Enemies    []enemyView     `json:"enemies,omitempty"`     // champ select: enemy picks with counters on hover
 	EarlyGame  bool            `json:"early,omitempty"`       // in game: before 5:00 (the card shows the first clear)
@@ -895,7 +1003,7 @@ func (a *App) view() view {
 		next, spend := core.NextSkill(a.build.Skills.Order, core.Player{Level: a.level, Skills: a.skills}, a.champ.Alias)
 		return view{State: "ingame", Version: version, Key: a.key, Name: a.champ.Name, Alias: a.champ.Alias, Role: a.roleOf(),
 			Build: a.build.Raw, Level: a.level, Next: next, Spend: spend, LineUp: a.liningUp, MarkerHint: !lined && !a.cfg.MarkerOff, Moving: a.moving, Hotkey: cardHotkey, Alpha: a.cfg.cardAlpha(), Size: a.cfg.cardSize(),
-			Jungle: a.jungleView(), EarlyGame: a.clockAt.IsZero() || a.clock+time.Since(a.clockAt).Seconds() < 300}
+			Buy: a.buyView(), Jungle: a.jungleView(), EarlyGame: a.clockAt.IsZero() || a.clock+time.Since(a.clockAt).Seconds() < 300}
 	}
 	v := view{Key: a.key, Version: version, TooLate: a.timer.TooLate(a.timerAt, time.Now()), State: a.state, Msg: a.msg, Mode: a.mode, Queue: a.queue, Name: a.champ.Name, Alias: a.champ.Alias, Role: a.roleOf(), Locked: a.pick.Locked}
 	if a.state == "pick" || a.state == "waiting" || a.state == "unsupported" {

@@ -55,7 +55,7 @@ func TestLivePlayer(t *testing.T) {
 	}))
 	defer srv.Close()
 	p, err := NewLiveURL(srv.URL, srv.Client()).Player()
-	if err != nil || p != (Player{Level: 6, Skills: [4]int{3, 1, 1, 1}}) {
+	if err != nil || p != (Player{Level: 6, Skills: [4]int{3, 1, 1, 1}, Gold: 1}) {
 		t.Fatal(p, err)
 	}
 }
